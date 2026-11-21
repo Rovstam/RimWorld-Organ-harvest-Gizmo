@@ -2,7 +2,7 @@
 <ModMetaData>
   <packageId>Local.OrganHarvestGizmo</packageId>
   <name>Organ harvest Gizmo</name>
-  <author>Local</author>
+  <author>Rovstam</author>
   <description>Adds prisoner surgery bills for harvesting organs and installing a prosthetic heart.</description>
   <supportedVersions>
     <li>1.7</li>

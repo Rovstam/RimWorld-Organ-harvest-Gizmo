@@ -57,7 +57,94 @@ public class Command_OrganHarvest : Command_Action
             yield return CreateRemovalOption("Harvest heart", Heart, preserveOne: false);
             yield return CreateProstheticHeartOption();
             yield return CreateRemovalOption("Harvest liver", Liver, preserveOne: false);
+            yield return CreateSuspendHarvestOption();
+            yield return CreateCancelHarvestOption();
         }
+    }
+
+    private FloatMenuOption CreateSuspendHarvestOption()
+    {
+        List<Bill_Medical> harvestBills = GetHarvestBills();
+        if (harvestBills.Count == 0)
+        {
+            return new FloatMenuOption("Suspend all harvest (no harvest operations queued)", action: null);
+        }
+
+        bool suspended = harvestBills.Any(bill => bill.suspended);
+        string label = suspended ? "Unsuspend all harvest" : "Suspend all harvest";
+        return new FloatMenuOption(label, () =>
+        {
+            foreach (Bill_Medical bill in harvestBills)
+            {
+                bill.suspended = !suspended;
+            }
+
+            Messages.Message(
+                suspended
+                    ? $"Unsuspended {harvestBills.Count} organ harvest operation(s) for {pawn.LabelShort}."
+                    : $"Suspended {harvestBills.Count} organ harvest operation(s) for {pawn.LabelShort}.",
+                MessageTypeDefOf.NeutralEvent,
+                historical: false);
+        });
+    }
+
+    private FloatMenuOption CreateCancelHarvestOption()
+    {
+        int harvestBillCount = GetHarvestBills().Count;
+        if (harvestBillCount == 0)
+        {
+            return new FloatMenuOption("Cancel all harvest (no harvest operations queued)", action: null);
+        }
+
+        return new FloatMenuOption("Cancel all harvest", () =>
+        {
+            int cancelled = CancelHarvestBills();
+            Messages.Message(
+                cancelled > 0
+                    ? $"Cancelled {cancelled} organ harvest operation(s) for {pawn.LabelShort}."
+                    : $"No organ harvest operations were queued for {pawn.LabelShort}.",
+                MessageTypeDefOf.NeutralEvent,
+                historical: false);
+        });
+    }
+
+    private List<Bill_Medical> GetHarvestBills()
+    {
+        if (pawn.BillStack == null)
+        {
+            return new List<Bill_Medical>();
+        }
+
+        return pawn.BillStack.Bills
+            .OfType<Bill_Medical>()
+            .Where(IsOrganHarvestBill)
+            .ToList();
+    }
+
+    private bool IsOrganHarvestBill(Bill_Medical bill)
+    {
+        if (bill.recipe != RecipeDefOf.RemoveBodyPart
+            || bill.Part == null
+            || bill.deleted)
+        {
+            return false;
+        }
+
+        return bill.Part.def.defName == Kidney
+            || bill.Part.def.defName == Lung
+            || bill.Part.def.defName == Liver
+            || bill.Part.def.defName == Heart;
+    }
+
+    private int CancelHarvestBills()
+    {
+        List<Bill_Medical> harvestBills = GetHarvestBills();
+        foreach (Bill_Medical bill in harvestBills)
+        {
+            pawn.BillStack.Delete(bill);
+        }
+
+        return harvestBills.Count;
     }
 
     private void QueueFullHarvest()
