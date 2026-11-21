@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <packageId>Local.OrganHarvestGizmo</packageId>
+  <name>Organ harvest Gizmo</name>
+  <author>Local</author>
+  <description>Adds prisoner surgery bills for harvesting organs and installing a prosthetic heart.</description>
+  <supportedVersions>
+    <li>1.7</li>
+  </supportedVersions>
+</ModMetaData>
