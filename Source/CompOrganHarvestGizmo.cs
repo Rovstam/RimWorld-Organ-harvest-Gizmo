@@ -52,6 +52,7 @@ public class Command_OrganHarvest : Command_Action
         get
         {
             yield return new FloatMenuOption("Full harvest", QueueFullHarvest);
+            yield return new FloatMenuOption("Harvest no liver", QueueHarvestNoLiver);
             yield return CreateRemovalOption("Harvest kidney", Kidney, preserveOne: true);
             yield return CreateRemovalOption("Harvest lung", Lung, preserveOne: true);
             yield return CreateRemovalOption("Harvest heart", Heart, preserveOne: false);
@@ -60,6 +61,64 @@ public class Command_OrganHarvest : Command_Action
             yield return CreateSuspendHarvestOption();
             yield return CreateCancelHarvestOption();
         }
+    }
+
+    public void QueueFullHarvest()
+    {
+        QueueHarvest(includeLiver: true);
+    }
+
+    public void QueueHarvestNoLiver()
+    {
+        QueueHarvest(includeLiver: false);
+    }
+
+    private void QueueHarvest(bool includeLiver)
+    {
+        List<string> queued = new List<string>();
+        List<string> skipped = new List<string>();
+
+        QueueRemoval(Kidney, preserveOne: true, queued, skipped);
+        QueueRemoval(Lung, preserveOne: true, queued, skipped);
+        QueueProstheticHeart(queued, skipped);
+        if (includeLiver)
+        {
+            QueueRemoval(Liver, preserveOne: false, queued, skipped);
+        }
+
+        ShowQueueSummary(queued, skipped);
+    }
+
+    private FloatMenuOption CreateRemovalOption(string label, string partDefName, bool preserveOne)
+    {
+        if (FindRemovalTarget(partDefName, preserveOne, out string reason) == null)
+        {
+            return new FloatMenuOption($"{label} ({reason})", action: null);
+        }
+
+        return new FloatMenuOption(label, () =>
+        {
+            List<string> queued = new List<string>();
+            List<string> skipped = new List<string>();
+            QueueRemoval(partDefName, preserveOne, queued, skipped);
+            ShowQueueSummary(queued, skipped);
+        });
+    }
+
+    private FloatMenuOption CreateProstheticHeartOption()
+    {
+        if (!TryGetProstheticHeartTarget(out _, out string reason))
+        {
+            return new FloatMenuOption($"Install prosthetic heart ({reason})", action: null);
+        }
+
+        return new FloatMenuOption("Install prosthetic heart", () =>
+        {
+            List<string> queued = new List<string>();
+            List<string> skipped = new List<string>();
+            QueueProstheticHeart(queued, skipped);
+            ShowQueueSummary(queued, skipped);
+        });
     }
 
     private FloatMenuOption CreateSuspendHarvestOption()
@@ -105,90 +164,6 @@ public class Command_OrganHarvest : Command_Action
                     : $"No organ harvest operations were queued for {pawn.LabelShort}.",
                 MessageTypeDefOf.NeutralEvent,
                 historical: false);
-        });
-    }
-
-    private List<Bill_Medical> GetHarvestBills()
-    {
-        if (pawn.BillStack == null)
-        {
-            return new List<Bill_Medical>();
-        }
-
-        return pawn.BillStack.Bills
-            .OfType<Bill_Medical>()
-            .Where(IsOrganHarvestBill)
-            .ToList();
-    }
-
-    private bool IsOrganHarvestBill(Bill_Medical bill)
-    {
-        if (bill.recipe != RecipeDefOf.RemoveBodyPart
-            || bill.Part == null
-            || bill.deleted)
-        {
-            return false;
-        }
-
-        return bill.Part.def.defName == Kidney
-            || bill.Part.def.defName == Lung
-            || bill.Part.def.defName == Liver
-            || bill.Part.def.defName == Heart;
-    }
-
-    private int CancelHarvestBills()
-    {
-        List<Bill_Medical> harvestBills = GetHarvestBills();
-        foreach (Bill_Medical bill in harvestBills)
-        {
-            pawn.BillStack.Delete(bill);
-        }
-
-        return harvestBills.Count;
-    }
-
-    private void QueueFullHarvest()
-    {
-        List<string> queued = new List<string>();
-        List<string> skipped = new List<string>();
-
-        QueueRemoval(Kidney, preserveOne: true, queued, skipped);
-        QueueRemoval(Lung, preserveOne: true, queued, skipped);
-        QueueProstheticHeart(queued, skipped);
-        QueueRemoval(Liver, preserveOne: false, queued, skipped);
-
-        ShowQueueSummary(queued, skipped);
-    }
-
-    private FloatMenuOption CreateRemovalOption(string label, string partDefName, bool preserveOne)
-    {
-        if (FindRemovalTarget(partDefName, preserveOne, out string reason) == null)
-        {
-            return new FloatMenuOption($"{label} ({reason})", action: null);
-        }
-
-        return new FloatMenuOption(label, () =>
-        {
-            List<string> queued = new List<string>();
-            List<string> skipped = new List<string>();
-            QueueRemoval(partDefName, preserveOne, queued, skipped);
-            ShowQueueSummary(queued, skipped);
-        });
-    }
-
-    private FloatMenuOption CreateProstheticHeartOption()
-    {
-        if (!TryGetProstheticHeartTarget(out _, out string reason))
-        {
-            return new FloatMenuOption($"Install prosthetic heart ({reason})", action: null);
-        }
-
-        return new FloatMenuOption("Install prosthetic heart", () =>
-        {
-            List<string> queued = new List<string>();
-            List<string> skipped = new List<string>();
-            QueueProstheticHeart(queued, skipped);
-            ShowQueueSummary(queued, skipped);
         });
     }
 
@@ -285,6 +260,57 @@ public class Command_OrganHarvest : Command_Action
         return label != null && label.StartsWith("right ", StringComparison.OrdinalIgnoreCase);
     }
 
+    private List<Bill_Medical> GetHarvestBills()
+    {
+        if (pawn.BillStack == null)
+        {
+            return new List<Bill_Medical>();
+        }
+
+        return pawn.BillStack.Bills
+            .OfType<Bill_Medical>()
+            .Where(IsOrganHarvestBill)
+            .ToList();
+    }
+
+    private bool IsOrganHarvestBill(Bill_Medical bill)
+    {
+        return bill.recipe == RecipeDefOf.RemoveBodyPart
+            && bill.Part != null
+            && !bill.deleted
+            && (bill.Part.def.defName == Kidney
+                || bill.Part.def.defName == Lung
+                || bill.Part.def.defName == Liver
+                || bill.Part.def.defName == Heart);
+    }
+
+    private int CancelHarvestBills()
+    {
+        List<Bill_Medical> harvestBills = GetHarvestBills();
+        foreach (Bill_Medical bill in harvestBills)
+        {
+            pawn.BillStack.Delete(bill);
+        }
+
+        return harvestBills.Count;
+    }
+
+    public int CancelAllHarvest()
+    {
+        return CancelHarvestBills();
+    }
+
+    public int SetSuspendAllHarvest(bool suspended)
+    {
+        List<Bill_Medical> harvestBills = GetHarvestBills();
+        foreach (Bill_Medical bill in harvestBills)
+        {
+            bill.suspended = suspended;
+        }
+
+        return harvestBills.Count;
+    }
+
     private void ShowQueueSummary(List<string> queued, List<string> skipped)
     {
         Messages.Message(
@@ -293,5 +319,102 @@ public class Command_OrganHarvest : Command_Action
                 : $"Organ harvest for {pawn.LabelShort}. No procedures were queued.",
             MessageTypeDefOf.NeutralEvent,
             historical: false);
+    }
+}
+
+public class Designator_OrganHarvest : Designator
+{
+    public Designator_OrganHarvest()
+    {
+        defaultLabel = "Organ harvest";
+        defaultDesc = "Queue organ harvesting bills on colony prisoners.";
+        icon = DefDatabase<ThingDef>.GetNamed("Liver").uiIcon;
+        iconDrawScale = 1.1f;
+        useMouseIcon = true;
+        tutorTag = "OrganHarvest";
+        hotKey = KeyBindingDefOf.Misc12;
+        soundDragSustain = SoundDefOf.Designate_DragStandard;
+        soundDragChanged = SoundDefOf.Designate_DragStandard_Changed;
+        soundSucceeded = SoundDefOf.Designate_HarvestPlants;
+    }
+
+    public override DrawStyleCategoryDef DrawStyleCategory => DrawStyleCategoryDefOf.FilledRectangle;
+
+    public override AcceptanceReport CanDesignateThing(Thing t)
+    {
+        return t is Pawn pawn && pawn.IsPrisonerOfColony
+            ? AcceptanceReport.WasAccepted
+            : "Only colony prisoners can be organ harvested.";
+    }
+
+    public override AcceptanceReport CanDesignateCell(IntVec3 c)
+    {
+        if (!c.InBounds(Map) || c.Fogged(Map))
+        {
+            return false;
+        }
+
+        return c.GetThingList(Map).Any(thing => CanDesignateThing(thing).Accepted);
+    }
+
+    public override void DesignateThing(Thing t)
+    {
+        if (t is Pawn pawn)
+        {
+            new Command_OrganHarvest(pawn).QueueFullHarvest();
+        }
+    }
+
+    public override void DesignateSingleCell(IntVec3 c)
+    {
+        foreach (Thing thing in c.GetThingList(Map).ToList())
+        {
+            if (CanDesignateThing(thing).Accepted)
+            {
+                DesignateThing(thing);
+            }
+        }
+    }
+
+    public override void SelectedUpdate()
+    {
+        GenUI.RenderMouseoverBracket();
+    }
+
+    public override IEnumerable<FloatMenuOption> RightClickFloatMenuOptions
+    {
+        get
+        {
+            yield return new FloatMenuOption("Full harvest all prisoners", () =>
+            {
+                ApplyToPrisoners(pawn => new Command_OrganHarvest(pawn).QueueFullHarvest());
+            });
+            yield return new FloatMenuOption("Harvest no liver all prisoners", () =>
+            {
+                ApplyToPrisoners(pawn => new Command_OrganHarvest(pawn).QueueHarvestNoLiver());
+            });
+            yield return new FloatMenuOption("Suspend all harvest", () =>
+            {
+                ApplyToPrisoners(pawn => new Command_OrganHarvest(pawn).SetSuspendAllHarvest(true));
+            });
+            yield return new FloatMenuOption("Unsuspend all harvest", () =>
+            {
+                ApplyToPrisoners(pawn => new Command_OrganHarvest(pawn).SetSuspendAllHarvest(false));
+            });
+            yield return new FloatMenuOption("Cancel all harvest", () =>
+            {
+                ApplyToPrisoners(pawn => new Command_OrganHarvest(pawn).CancelAllHarvest());
+            });
+        }
+    }
+
+    private void ApplyToPrisoners(Action<Pawn> action)
+    {
+        foreach (Pawn pawn in Map.mapPawns.AllPawnsSpawned
+            .Where(pawn => pawn.IsPrisonerOfColony)
+            .ToList())
+        {
+            action(pawn);
+        }
     }
 }

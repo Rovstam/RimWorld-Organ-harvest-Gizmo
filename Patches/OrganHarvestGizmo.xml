@@ -6,4 +6,10 @@
       <li Class="OrganHarvestGizmo.CompProperties_OrganHarvestGizmo" />
     </value>
   </Operation>
+  <Operation Class="PatchOperationAdd">
+    <xpath>/Defs/DesignationCategoryDef[defName="Orders"]/specialDesignatorClasses</xpath>
+    <value>
+      <li>OrganHarvestGizmo.Designator_OrganHarvest</li>
+    </value>
+  </Operation>
 </Patch>

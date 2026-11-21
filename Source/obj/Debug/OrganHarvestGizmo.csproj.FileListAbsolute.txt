@@ -1,0 +1,14 @@
+C:\Users\PERSONAL\Documents\My Games\Rimworld\RimWorld modding\Organ harvest Gizmo\Assemblies\OrganHarvestGizmo.deps.json
+C:\Users\PERSONAL\Documents\My Games\Rimworld\RimWorld modding\Organ harvest Gizmo\Assemblies\OrganHarvestGizmo.dll
+C:\Users\PERSONAL\Documents\My Games\Rimworld\RimWorld modding\Organ harvest Gizmo\Source\obj\Debug\OrganHarvestGizmo.csproj.AssemblyReference.cache
+C:\Users\PERSONAL\Documents\My Games\Rimworld\RimWorld modding\Organ harvest Gizmo\Source\obj\Debug\OrganHarvestGizmo.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\PERSONAL\Documents\My Games\Rimworld\RimWorld modding\Organ harvest Gizmo\Source\obj\Debug\OrganHarvestGizmo.AssemblyInfoInputs.cache
+C:\Users\PERSONAL\Documents\My Games\Rimworld\RimWorld modding\Organ harvest Gizmo\Source\obj\Debug\OrganHarvestGizmo.AssemblyInfo.cs
+C:\Users\PERSONAL\Documents\My Games\Rimworld\RimWorld modding\Organ harvest Gizmo\Source\obj\Debug\OrganHarvestGizmo.csproj.CoreCompileInputs.cache
+C:\Users\PERSONAL\Documents\My Games\Rimworld\RimWorld modding\Organ harvest Gizmo\Source\obj\Debug\OrganHarvestGizmo.dll
+C:\Users\PERSONAL\Documents\My Games\Rimworld\RimWorld modding\Organ harvest Gizmo\Source\obj\Debug\refint\OrganHarvestGizmo.dll
+C:\Users\PERSONAL\Documents\My Games\Rimworld\RimWorld modding\Organ harvest Gizmo\Source\obj\Debug\OrganHarvestGizmo.pdb
+C:\Users\PERSONAL\.copilot\session-state\cd97a739-0c49-4df9-9526-eff7c76e2caf\files\OrganHarvestBuild\OrganHarvestGizmo.deps.json
+C:\Users\PERSONAL\.copilot\session-state\cd97a739-0c49-4df9-9526-eff7c76e2caf\files\OrganHarvestBuild\OrganHarvestGizmo.dll
+C:\Users\PERSONAL\.copilot\session-state\cd97a739-0c49-4df9-9526-eff7c76e2caf\files\OrganHarvestBuild\OrganHarvestGizmo.pdb
+C:\Users\PERSONAL\Documents\My Games\Rimworld\RimWorld modding\Organ harvest Gizmo\Source\obj\Debug\ref\OrganHarvestGizmo.dll
