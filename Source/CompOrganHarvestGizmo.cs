@@ -42,6 +42,8 @@ public class Command_OrganHarvest : Command_Action
         this.pawn = pawn;
         defaultLabel = "Organ harvest";
         defaultDesc = "Left-click queues the full harvest. Right-click for individual procedures.";
+        icon = DefDatabase<ThingDef>.GetNamed(Liver).uiIcon;
+        iconDrawScale = 1.1f;
         action = QueueFullHarvest;
     }
 
@@ -49,6 +51,7 @@ public class Command_OrganHarvest : Command_Action
     {
         get
         {
+            yield return new FloatMenuOption("Full harvest", QueueFullHarvest);
             yield return CreateRemovalOption("Harvest kidney", Kidney, preserveOne: true);
             yield return CreateRemovalOption("Harvest lung", Lung, preserveOne: true);
             yield return CreateRemovalOption("Harvest heart", Heart, preserveOne: false);
@@ -197,19 +200,10 @@ public class Command_OrganHarvest : Command_Action
 
     private void ShowQueueSummary(List<string> queued, List<string> skipped)
     {
-        List<string> summary = new List<string>();
-        if (queued.Count > 0)
-        {
-            summary.Add("Queued: " + string.Join(", ", queued));
-        }
-
-        if (skipped.Count > 0)
-        {
-            summary.Add("Skipped: " + string.Join(", ", skipped));
-        }
-
         Messages.Message(
-            $"Organ harvest for {pawn.LabelShort}. {string.Join(". ", summary)}.",
+            queued.Count > 0
+                ? $"Organ harvest for {pawn.LabelShort}. Queued: {string.Join(", ", queued)}."
+                : $"Organ harvest for {pawn.LabelShort}. No procedures were queued.",
             MessageTypeDefOf.NeutralEvent,
             historical: false);
     }
