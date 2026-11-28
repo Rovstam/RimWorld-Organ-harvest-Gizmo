@@ -69,15 +69,20 @@ public class Command_OrganHarvest : Command_Action
 
     public void QueueFullHarvest()
     {
-        QueueHarvest(includeLiver: true);
+        ShowQueueSummary(QueueHarvest(includeLiver: true));
     }
 
     public void QueueHarvestNoLiver()
     {
-        QueueHarvest(includeLiver: false);
+        ShowQueueSummary(QueueHarvest(includeLiver: false));
     }
 
-    private void QueueHarvest(bool includeLiver)
+    internal List<string> QueueHarvestWithoutSummary(bool includeLiver)
+    {
+        return QueueHarvest(includeLiver);
+    }
+
+    private List<string> QueueHarvest(bool includeLiver)
     {
         List<string> queued = new List<string>();
         List<string> skipped = new List<string>();
@@ -94,7 +99,7 @@ public class Command_OrganHarvest : Command_Action
             skipped.Add("Liver: prosthetic heart installation required");
         }
 
-        ShowQueueSummary(queued);
+        return queued;
     }
 
     private FloatMenuOption CreateRemovalOption(string label, string partDefName, bool preserveOne)
@@ -395,6 +400,7 @@ public class Command_OrganHarvest : Command_Action
 
         Messages.Message(
             $"Organ harvest for {pawn.LabelShort}. Queued: {string.Join(", ", queued)}.",
+            new LookTargets(pawn),
             MessageTypeDefOf.NeutralEvent,
             historical: false);
     }
@@ -465,11 +471,11 @@ public class Designator_OrganHarvest : Designator
         {
             yield return new FloatMenuOption("Full harvest all prisoners", () =>
             {
-                ApplyToPrisoners(pawn => new Command_OrganHarvest(pawn).QueueFullHarvest());
+                ApplyHarvestToPrisoners(includeLiver: true);
             });
             yield return new FloatMenuOption("Harvest no liver all prisoners", () =>
             {
-                ApplyToPrisoners(pawn => new Command_OrganHarvest(pawn).QueueHarvestNoLiver());
+                ApplyHarvestToPrisoners(includeLiver: false);
             });
             yield return new FloatMenuOption("Suspend all harvest", () =>
             {
@@ -493,6 +499,50 @@ public class Designator_OrganHarvest : Designator
             .ToList())
         {
             action(pawn);
+        }
+    }
+
+    private void ApplyHarvestToPrisoners(bool includeLiver)
+    {
+        List<(Pawn Pawn, List<string> Operations)> results = new List<(Pawn, List<string>)>();
+        foreach (Pawn pawn in Map.mapPawns.AllPawnsSpawned
+            .Where(pawn => pawn.IsPrisonerOfColony)
+            .ToList())
+        {
+            List<string> operations = new Command_OrganHarvest(pawn)
+                .QueueHarvestWithoutSummary(includeLiver);
+            if (operations.Count > 0)
+            {
+                results.Add((pawn, operations));
+            }
+        }
+
+        List<List<(Pawn Pawn, List<string> Operations)>> groups =
+            new List<List<(Pawn, List<string>)>>();
+        foreach ((Pawn Pawn, List<string> Operations) result in results)
+        {
+            List<(Pawn Pawn, List<string> Operations)> group = groups.FirstOrDefault(entries =>
+                entries[0].Operations.SequenceEqual(result.Operations, StringComparer.Ordinal));
+            if (group == null)
+            {
+                group = new List<(Pawn, List<string>)>();
+                groups.Add(group);
+            }
+
+            group.Add(result);
+        }
+
+        foreach (List<(Pawn Pawn, List<string> Operations)> group in groups)
+        {
+            List<Pawn> pawns = group.Select(entry => entry.Pawn).ToList();
+            string pawnNames = pawns.Count == 1
+                ? pawns[0].LabelShort
+                : $"[{string.Join(", ", pawns.Select(pawn => pawn.LabelShort))}]";
+            Messages.Message(
+                $"Organ harvest for {pawnNames}. Queued: {string.Join(", ", group[0].Operations)}.",
+                new LookTargets(pawns),
+                MessageTypeDefOf.NeutralEvent,
+                historical: false);
         }
     }
 }
