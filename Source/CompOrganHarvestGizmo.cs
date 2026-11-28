@@ -33,6 +33,7 @@ public class Command_OrganHarvest : Command_Action
     private const string Lung = "Lung";
     private const string Liver = "Liver";
     private const string Heart = "Heart";
+    private const string ProstheticHeart = "SimpleProstheticHeart";
     private const string InstallProstheticHeart = "InstallSimpleProstheticHeart";
 
     private readonly Pawn pawn;
@@ -55,7 +56,10 @@ public class Command_OrganHarvest : Command_Action
             yield return new FloatMenuOption("Harvest no liver", QueueHarvestNoLiver);
             yield return CreateRemovalOption("Harvest kidney", Kidney, preserveOne: true);
             yield return CreateRemovalOption("Harvest lung", Lung, preserveOne: true);
-            yield return CreateRemovalOption("Harvest heart", Heart, preserveOne: false);
+            if (!HasInstalledProstheticHeart())
+            {
+                yield return CreateRemovalOption("Harvest heart", Heart, preserveOne: false);
+            }
             yield return CreateProstheticHeartOption();
             yield return CreateRemovalOption("Harvest liver", Liver, preserveOne: false);
             yield return CreateSuspendHarvestOption();
@@ -80,13 +84,17 @@ public class Command_OrganHarvest : Command_Action
 
         QueueRemoval(Kidney, preserveOne: true, queued, skipped);
         QueueRemoval(Lung, preserveOne: true, queued, skipped);
-        QueueProstheticHeart(queued, skipped);
-        if (includeLiver)
+        bool prostheticHeartReady = QueueProstheticHeart(queued, skipped);
+        if (includeLiver && prostheticHeartReady)
         {
             QueueRemoval(Liver, preserveOne: false, queued, skipped);
         }
+        else if (includeLiver)
+        {
+            skipped.Add("Liver: prosthetic heart installation required");
+        }
 
-        ShowQueueSummary(queued, skipped);
+        ShowQueueSummary(queued);
     }
 
     private FloatMenuOption CreateRemovalOption(string label, string partDefName, bool preserveOne)
@@ -101,7 +109,7 @@ public class Command_OrganHarvest : Command_Action
             List<string> queued = new List<string>();
             List<string> skipped = new List<string>();
             QueueRemoval(partDefName, preserveOne, queued, skipped);
-            ShowQueueSummary(queued, skipped);
+            ShowQueueSummary(queued);
         });
     }
 
@@ -117,7 +125,7 @@ public class Command_OrganHarvest : Command_Action
             List<string> queued = new List<string>();
             List<string> skipped = new List<string>();
             QueueProstheticHeart(queued, skipped);
-            ShowQueueSummary(queued, skipped);
+            ShowQueueSummary(queued);
         });
     }
 
@@ -177,26 +185,41 @@ public class Command_OrganHarvest : Command_Action
         }
 
         RecipeDef recipe = RecipeDefOf.RemoveBodyPart;
+        if (HasQueuedSurgeryBill(recipe, part))
+        {
+            skipped.Add($"{partDefName}: already queued");
+            return;
+        }
+
         HealthCardUtility.CreateSurgeryBill(pawn, recipe, part, sendMessages: false);
         queued.Add($"{recipe.Worker.GetLabelWhenUsedOn(pawn, part)} ({part.Label})");
     }
 
     private BodyPartRecord FindRemovalTarget(string partDefName, bool preserveOne, out string reason)
     {
+        if (partDefName == Heart && HasInstalledProstheticHeart())
+        {
+            reason = "prosthetic heart cannot be harvested";
+            return null;
+        }
+
         RecipeDef recipe = RecipeDefOf.RemoveBodyPart;
         List<BodyPartRecord> existingParts = pawn.health.hediffSet.GetNotMissingParts()
             .Where(part => part.def.defName == partDefName)
             .ToList();
 
-        if (preserveOne && existingParts.Count < 2)
+        HashSet<BodyPartRecord> queuedParts = GetQueuedRemovalParts(partDefName);
+        int queuedExistingParts = existingParts.Count(queuedParts.Contains);
+        if (preserveOne && existingParts.Count - queuedExistingParts < 2)
         {
-            reason = "keeps the last organ";
+            reason = queuedExistingParts > 0 ? "already queued" : "keeps the last organ";
             return null;
         }
 
         List<BodyPartRecord> availableParts = recipe.Worker.GetPartsToApplyOn(pawn, recipe)
             .Where(part =>
                 part.def.defName == partDefName
+                && !queuedParts.Contains(part)
                 && recipe.AvailableOnNow(pawn, part)
                 && HealthUtility.PartRemovalIntent(pawn, part) == BodyPartRemovalIntent.Harvest)
             .ToList();
@@ -206,17 +229,67 @@ public class Command_OrganHarvest : Command_Action
         return target;
     }
 
-    private void QueueProstheticHeart(List<string> queued, List<string> skipped)
+    private bool HasInstalledProstheticHeart()
     {
+        BodyPartRecord heart = pawn.health.hediffSet.GetBodyPartRecord(BodyPartDefOf.Heart);
+        return heart != null && pawn.health.hediffSet.hediffs.Any(hediff =>
+            hediff.Part == heart && hediff.def.defName == ProstheticHeart);
+    }
+
+    private bool QueueProstheticHeart(List<string> queued, List<string> skipped)
+    {
+        if (HasInstalledProstheticHeart())
+        {
+            return true;
+        }
+
         if (!TryGetProstheticHeartTarget(out BodyPartRecord heart, out string reason))
         {
             skipped.Add($"Prosthetic heart: {reason}");
-            return;
+            return false;
         }
 
         RecipeDef recipe = DefDatabase<RecipeDef>.GetNamed(InstallProstheticHeart);
+        Bill_Medical existingBill = GetQueuedSurgeryBill(recipe, heart);
+        if (existingBill != null)
+        {
+            skipped.Add("Prosthetic heart: already queued");
+            return !existingBill.suspended;
+        }
+
         HealthCardUtility.CreateSurgeryBill(pawn, recipe, heart, sendMessages: false);
         queued.Add($"{recipe.Worker.GetLabelWhenUsedOn(pawn, heart)} ({heart.Label})");
+        return true;
+    }
+
+    private bool HasQueuedSurgeryBill(RecipeDef recipe, BodyPartRecord part)
+    {
+        return GetQueuedSurgeryBill(recipe, part) != null;
+    }
+
+    private Bill_Medical GetQueuedSurgeryBill(RecipeDef recipe, BodyPartRecord part)
+    {
+        return pawn.BillStack?.Bills
+            .OfType<Bill_Medical>()
+            .FirstOrDefault(bill => !bill.deleted && bill.recipe == recipe && bill.Part == part);
+    }
+
+    private HashSet<BodyPartRecord> GetQueuedRemovalParts(string partDefName)
+    {
+        if (pawn.BillStack == null)
+        {
+            return new HashSet<BodyPartRecord>();
+        }
+
+        return pawn.BillStack.Bills
+            .OfType<Bill_Medical>()
+            .Where(bill =>
+                !bill.deleted
+                && bill.recipe == RecipeDefOf.RemoveBodyPart
+                && bill.Part != null
+                && bill.Part.def.defName == partDefName)
+            .Select(bill => bill.Part)
+            .ToHashSet();
     }
 
     private bool TryGetProstheticHeartTarget(out BodyPartRecord heart, out string reason)
@@ -275,13 +348,15 @@ public class Command_OrganHarvest : Command_Action
 
     private bool IsOrganHarvestBill(Bill_Medical bill)
     {
-        return bill.recipe == RecipeDefOf.RemoveBodyPart
-            && bill.Part != null
+        return bill.Part != null
             && !bill.deleted
-            && (bill.Part.def.defName == Kidney
-                || bill.Part.def.defName == Lung
-                || bill.Part.def.defName == Liver
-                || bill.Part.def.defName == Heart);
+            && ((bill.recipe == RecipeDefOf.RemoveBodyPart
+                    && (bill.Part.def.defName == Kidney
+                        || bill.Part.def.defName == Lung
+                        || bill.Part.def.defName == Liver
+                        || bill.Part.def.defName == Heart))
+                || (bill.recipe.defName == InstallProstheticHeart
+                    && bill.Part.def.defName == Heart));
     }
 
     private int CancelHarvestBills()
@@ -311,12 +386,15 @@ public class Command_OrganHarvest : Command_Action
         return harvestBills.Count;
     }
 
-    private void ShowQueueSummary(List<string> queued, List<string> skipped)
+    private void ShowQueueSummary(List<string> queued)
     {
+        if (queued.Count == 0)
+        {
+            return;
+        }
+
         Messages.Message(
-            queued.Count > 0
-                ? $"Organ harvest for {pawn.LabelShort}. Queued: {string.Join(", ", queued)}."
-                : $"Organ harvest for {pawn.LabelShort}. No procedures were queued.",
+            $"Organ harvest for {pawn.LabelShort}. Queued: {string.Join(", ", queued)}.",
             MessageTypeDefOf.NeutralEvent,
             historical: false);
     }
